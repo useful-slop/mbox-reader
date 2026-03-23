@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mbox Reader</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0e0c;
+    --surface: #1a1916;
+    --surface2: #242320;
+    --surface3: #2e2c29;
+    --border: #3a3835;
+    --border-bright: #55524e;
+    --text: #e8e4dc;
+    --text-dim: #9c9690;
+    --text-muted: #5e5b57;
+    --accent: #c8a96e;
+    --accent-dim: #8a7249;
+    --accent-glow: rgba(200,169,110,0.12);
+    --red: #e05252;
+    --green: #6eb87a;
+    --blue: #6ea8c8;
+    --sidebar: 320px;
+  }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 300;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 24px;
+    height: 56px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    color: var(--accent);
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .logo span { color: var(--text-muted); font-size: 13px; font-family: 'IBM Plex Mono', monospace; margin-left: 8px; }
+
+  .topbar-divider { width: 1px; height: 24px; background: var(--border); }
+
+  .file-drop-zone {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 14px;
+    border: 1px dashed var(--border-bright);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .file-drop-zone:hover, .file-drop-zone.drag-over {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .file-drop-zone svg { flex-shrink: 0; }
+
+  .topbar-stats {
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    gap: 16px;
+  }
+  .topbar-stats .stat { display: flex; gap: 5px; }
+  .topbar-stats .stat-val { color: var(--accent); }
+
+  /* ── SEARCH ── */
+  .search-wrap {
+    position: relative;
+    margin-left: 8px;
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  #search {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px 6px 32px;
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    width: 220px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #search:focus { border-color: var(--accent-dim); }
+  #search::placeholder { color: var(--text-muted); }
+
+  /* ── MAIN LAYOUT ── */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    width: var(--sidebar);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .sidebar-header h2 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .email-count {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    background: var(--accent-glow);
+    padding: 2px 7px;
+    border-radius: 10px;
+    border: 1px solid var(--accent-dim);
+  }
+
+  /* Sort bar */
+  .sort-bar {
+    display: flex;
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .sort-btn {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .sort-btn:hover { color: var(--text-dim); border-color: var(--border); }
+  .sort-btn.active { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-glow); }
+
+  #email-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+  #email-list::-webkit-scrollbar { width: 4px; }
+  #email-list::-webkit-scrollbar-track { background: transparent; }
+  #email-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .email-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.12s;
+    position: relative;
+  }
+  .email-item:hover { background: var(--surface2); }
+  .email-item.active {
+    background: var(--surface2);
+    border-left: 2px solid var(--accent);
+    padding-left: 14px;
+  }
+  .email-item.unread .email-from::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    background: var(--accent);
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    margin-bottom: 1px;
+  }
+
+  .email-from {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 3px;
+  }
+  .email-subject {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 3px;
+  }
+  .email-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .email-preview {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+  .email-date {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    margin-left: 8px;
+  }
+
+  /* ── DETAIL PANEL ── */
+  .detail {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .detail-header {
+    padding: 20px 28px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .detail-subject {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.3;
+    margin-bottom: 14px;
+  }
+  .detail-fields {
+    display: grid;
+    gap: 5px;
+  }
+  .detail-field {
+    display: flex;
+    gap: 10px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .detail-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    width: 52px;
+    flex-shrink: 0;
+    padding-top: 1px;
+  }
+  .detail-value {
+    color: var(--text-dim);
+    word-break: break-all;
+  }
+  .detail-value .highlight { color: var(--accent); }
+
+  .detail-toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .tool-btn {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tool-btn:hover { color: var(--text); border-color: var(--border-bright); background: var(--surface2); }
+  .tool-btn.active { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-glow); }
+
+  .detail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px;
+  }
+  .detail-body::-webkit-scrollbar { width: 5px; }
+  .detail-body::-webkit-scrollbar-track { background: transparent; }
+  .detail-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* HTML email iframe */
+  #email-iframe {
+    width: 100%;
+    border: none;
+    background: white;
+    border-radius: 8px;
+    min-height: 500px;
+    display: none;
+  }
+
+  /* Plain text body */
+  #email-text {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text-dim);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Attachments */
+  .attachments {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+  .attachments-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+  .attachment-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .attachment-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .attachment-pill svg { color: var(--accent); }
+
+  /* ── EMPTY / WELCOME ── */
+  .welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: var(--text-muted);
+    text-align: center;
+    padding: 40px;
+    user-select: none;
+  }
+  .welcome-icon {
+    width: 72px;
+    height: 72px;
+    border: 1px dashed var(--border-bright);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+  .welcome h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+  .welcome p {
+    font-size: 13px;
+    max-width: 320px;
+    line-height: 1.6;
+  }
+
+  .no-emails {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 13px;
+    gap: 8px;
+  }
+
+  /* ── LOADING ── */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--text-muted);
+  }
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-size: 13px;
+    padding: 9px 18px;
+    border-radius: 6px;
+    opacity: 0;
+    transition: all 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 999;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── QUOTED REGIONS ── */
+  .quote-toggle {
+    display: inline-block;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent-dim);
+    cursor: pointer;
+    padding: 1px 7px;
+    border: 1px solid var(--accent-dim);
+    border-radius: 4px;
+    margin: 4px 0;
+    transition: all 0.15s;
+  }
+  .quote-toggle:hover { color: var(--accent); border-color: var(--accent); }
+  .quoted-text {
+    border-left: 2px solid var(--border-bright);
+    padding-left: 12px;
+    color: var(--text-muted);
+    margin: 4px 0;
+  }
+
+  /* hidden file input */
+  #file-input { display: none; }
+
+  /* Resize handle */
+  .resize-handle {
+    width: 4px;
+    background: transparent;
+    cursor: col-resize;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 5;
+    transition: background 0.15s;
+  }
+  .resize-handle:hover, .resize-handle.active { background: var(--accent-dim); }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">Mbox Reader <span>.mbox</span></div>
+  <div class="topbar-divider"></div>
+
+  <div class="file-drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    Drop .mbox file or click to open
+  </div>
+  <input type="file" id="file-input" accept=".mbox,.mbx,text/plain,application/mbox">
+
+  <div class="search-wrap">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="search" placeholder="Search emails…">
+  </div>
+
+  <div class="topbar-stats" id="topbar-stats" style="display:none">
+    <div class="stat">Total <span class="stat-val" id="stat-total">0</span></div>
+    <div class="stat">Shown <span class="stat-val" id="stat-shown">0</span></div>
+    <div class="stat">File <span class="stat-val" id="stat-file">—</span></div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Messages</h2>
+      <span class="email-count" id="email-count">0</span>
+    </div>
+    <div class="sort-bar">
+      <button class="sort-btn active" data-sort="date-desc">Newest</button>
+      <button class="sort-btn" data-sort="date-asc">Oldest</button>
+      <button class="sort-btn" data-sort="from">Sender</button>
+      <button class="sort-btn" data-sort="subject">Subject</button>
+    </div>
+    <div id="email-list">
+      <div class="welcome" style="height:100%;justify-content:center">
+        <p style="font-size:12px;color:var(--text-muted)">Open an .mbox file to begin</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESIZE HANDLE -->
+  <div class="resize-handle" id="resize-handle"></div>
+
+  <!-- DETAIL -->
+  <div class="detail" id="detail">
+    <div class="welcome" id="welcome-panel">
+      <div class="welcome-icon">
+        <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" color="var(--text-muted)"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,4 12,13 2,4"/></svg>
+      </div>
+      <h3>No message selected</h3>
+      <p>Choose a message from the list, or drop an .mbox file to get started.</p>
+    </div>
+
+    <div id="email-detail" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
+      <div class="detail-header">
+        <div class="detail-subject" id="d-subject"></div>
+        <div class="detail-fields">
+          <div class="detail-field"><span class="detail-label">From</span><span class="detail-value" id="d-from"></span></div>
+          <div class="detail-field"><span class="detail-label">To</span><span class="detail-value" id="d-to"></span></div>
+          <div class="detail-field" id="d-cc-row" style="display:none"><span class="detail-label">CC</span><span class="detail-value" id="d-cc"></span></div>
+          <div class="detail-field"><span class="detail-label">Date</span><span class="detail-value" id="d-date"></span></div>
+        </div>
+      </div>
+      <div class="detail-toolbar">
+        <button class="tool-btn active" id="btn-plain" onclick="switchView('plain')">
+          <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+          Plain text
+        </button>
+        <button class="tool-btn" id="btn-html" onclick="switchView('html')">
+          <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          HTML
+        </button>
+        <button class="tool-btn" id="btn-raw" onclick="switchView('raw')">
+          <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Raw
+        </button>
+        <button class="tool-btn" style="margin-left:auto" onclick="copyEmail()">
+          <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy
+        </button>
+      </div>
+      <div class="detail-body" id="detail-body">
+        <pre id="email-text"></pre>
+        <iframe id="email-iframe" sandbox="allow-same-origin" scrolling="auto"></iframe>
+        <div id="attachments-section"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let allEmails = [];
+let filteredEmails = [];
+let currentIndex = -1;
+let currentSort = 'date-desc';
+let currentView = 'plain';
+let currentEmail = null;
+
+// ─── FILE HANDLING ────────────────────────────────────────────────────────────
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+['dragover', 'dragenter'].forEach(evt =>
+  document.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add('drag-over'); })
+);
+['dragleave', 'drop'].forEach(evt =>
+  document.addEventListener(evt, e => { dropZone.classList.remove('drag-over'); })
+);
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file) loadFile(file);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) loadFile(fileInput.files[0]);
+});
+
+function loadFile(file) {
+  showLoading();
+  document.getElementById('stat-file').textContent = file.name.length > 18 ? file.name.slice(0,16)+'…' : file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      allEmails = parseMbox(e.target.result);
+      applySort();
+      renderList();
+      document.getElementById('topbar-stats').style.display = 'flex';
+      document.getElementById('stat-total').textContent = allEmails.length;
+      if (allEmails.length === 0) toast('No emails found in this file.', 3000);
+    } catch(err) {
+      toast('Error parsing file: ' + err.message, 4000);
+      console.error(err);
+    }
+  };
+  reader.onerror = () => toast('Could not read file.', 3000);
+  reader.readAsText(file, 'utf-8');
+}
+
+function showLoading() {
+  document.getElementById('email-list').innerHTML = `
+    <div class="loading"><div class="spinner"></div><span style="font-size:12px">Parsing…</span></div>`;
+  showWelcome();
+}
+
+// ─── MBOX PARSER ─────────────────────────────────────────────────────────────
+function parseMbox(raw) {
+  const emails = [];
+  // Split on "From " lines that start a new message
+  const parts = raw.split(/\r?\nFrom (?=[^\n]+\n)/);
+  
+  let first = true;
+  for (let part of parts) {
+    if (first) {
+      // The very first segment might start with "From "
+      first = false;
+      if (!part.startsWith('From ') && part.trim() === '') continue;
+      if (part.startsWith('From ')) part = part;
+    }
+    const raw_part = (parts.indexOf(part) === 0 && !part.startsWith('From ')) ? part : 'From ' + part;
+    const email = parseEmail(raw_part.trim());
+    if (email) emails.push(email);
+  }
+
+  // Fallback: try splitting differently if nothing found
+  if (emails.length === 0) {
+    const lines = raw.split(/\r?\n/);
+    let current = [];
+    for (const line of lines) {
+      if (line.startsWith('From ') && current.length > 0) {
+        const email = parseEmail(current.join('\n'));
+        if (email) emails.push(email);
+        current = [line];
+      } else {
+        current.push(line);
+      }
+    }
+    if (current.length > 0) {
+      const email = parseEmail(current.join('\n'));
+      if (email) emails.push(email);
+    }
+  }
+
+  return emails;
+}
+
+function parseEmail(raw) {
+  if (!raw || raw.trim().length < 5) return null;
+  
+  // Separate headers from body
+  const sep = raw.search(/\r?\n\r?\n/);
+  let headerBlock, body;
+  if (sep === -1) { headerBlock = raw; body = ''; }
+  else { headerBlock = raw.slice(0, sep); body = raw.slice(sep + 1).trimStart(); }
+
+  // Unfold header lines
+  const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, ' ');
+  const headerLines = unfolded.split(/\r?\n/);
+
+  const headers = {};
+  for (const line of headerLines) {
+    const m = line.match(/^([^:]+):\s*(.*)/);
+    if (m) {
+      const key = m[1].toLowerCase().trim();
+      if (!headers[key]) headers[key] = decodeHeader(m[2].trim());
+    }
+  }
+
+  // Content-type and boundary
+  const ct = headers['content-type'] || '';
+  const boundary = (ct.match(/boundary=["']?([^"';\s]+)["']?/i) || [])[1];
+
+  let plainText = '';
+  let htmlText = '';
+  let attachments = [];
+
+  if (boundary) {
+    const parts = splitMime(body, boundary);
+    for (const p of parts) {
+      const pct = (p.headers['content-type'] || '').toLowerCase();
+      const penc = (p.headers['content-transfer-encoding'] || '').toLowerCase();
+      const pcd = p.headers['content-disposition'] || '';
+      const decoded = decodeBody(p.body, penc);
+
+      if (pcd.startsWith('attachment') || pcd.includes('filename')) {
+        const fname = (pcd.match(/filename=["']?([^"';\s]+)["']?/i) || [])[1] || 'attachment';
+        attachments.push({ name: decodeHeader(fname), type: pct });
+      } else if (pct.includes('text/html') && !htmlText) {
+        htmlText = decoded;
+      } else if (pct.includes('text/plain') && !plainText) {
+        plainText = decoded;
+      } else if (pct.includes('multipart/')) {
+        // nested multipart
+        const nb = (pct.match(/boundary=["']?([^"';\s]+)["']?/i) || [])[1];
+        if (nb) {
+          const nparts = splitMime(p.body, nb);
+          for (const np of nparts) {
+            const npct = (np.headers['content-type'] || '').toLowerCase();
+            const npenc = (np.headers['content-transfer-encoding'] || '').toLowerCase();
+            const npdec = decodeBody(np.body, npenc);
+            if (npct.includes('text/html') && !htmlText) htmlText = npdec;
+            else if (npct.includes('text/plain') && !plainText) plainText = npdec;
+          }
+        }
+      }
+    }
+  } else {
+    const enc = (headers['content-transfer-encoding'] || '').toLowerCase();
+    const decoded = decodeBody(body, enc);
+    if (ct.includes('text/html')) htmlText = decoded;
+    else plainText = decoded;
+  }
+
+  if (!plainText && !htmlText) plainText = body;
+
+  const dateStr = headers['date'] || '';
+  const date = parseDateSafe(dateStr);
+
+  return {
+    raw,
+    subject: headers['subject'] || '(no subject)',
+    from: headers['from'] || headers['x-from'] || '(unknown)',
+    to: headers['to'] || '',
+    cc: headers['cc'] || '',
+    date,
+    dateStr,
+    plainText,
+    htmlText,
+    attachments,
+    id: Math.random().toString(36).slice(2),
+  };
+}
+
+function splitMime(body, boundary) {
+  const escaped = boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('--' + escaped + '(?:--)?(?:\r?\n|$)', 'g');
+  const parts = [];
+  let last = 0;
+  let m;
+  const indices = [];
+  while ((m = re.exec(body)) !== null) indices.push({ start: m.index, end: m.index + m[0].length, end_: m.index + m[0].length });
+  for (let i = 0; i < indices.length - 1; i++) {
+    const chunk = body.slice(indices[i].end_, indices[i+1].start);
+    if (chunk.trim()) {
+      const sep2 = chunk.search(/\r?\n\r?\n/);
+      let hBlock, bBlock;
+      if (sep2 === -1) { hBlock = chunk; bBlock = ''; }
+      else { hBlock = chunk.slice(0, sep2); bBlock = chunk.slice(sep2+1).trimStart(); }
+      const unf = hBlock.replace(/\r?\n[ \t]+/g, ' ');
+      const ph = {};
+      for (const line of unf.split(/\r?\n/)) {
+        const lm = line.match(/^([^:]+):\s*(.*)/);
+        if (lm) { const k = lm[1].toLowerCase().trim(); if (!ph[k]) ph[k] = lm[2].trim(); }
+      }
+      parts.push({ headers: ph, body: bBlock });
+    }
+  }
+  return parts;
+}
+
+function decodeBody(body, enc) {
+  try {
+    if (enc === 'base64') {
+      const clean = body.replace(/\s+/g, '');
+      return atob(clean);
+    } else if (enc === 'quoted-printable') {
+      return body
+        .replace(/=\r?\n/g, '')
+        .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    }
+  } catch(e) {}
+  return body;
+}
+
+function decodeHeader(str) {
+  // RFC 2047 encoded words
+  return str.replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (_, charset, enc, data) => {
+    try {
+      if (enc.toUpperCase() === 'B') {
+        const bytes = atob(data);
+        if (charset.toLowerCase().includes('utf')) {
+          const arr = new Uint8Array([...bytes].map(c => c.charCodeAt(0)));
+          return new TextDecoder(charset).decode(arr);
+        }
+        return bytes;
+      } else {
+        const decoded = data.replace(/_/g, ' ').replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h,16)));
+        return decoded;
+      }
+    } catch(e) { return str; }
+  });
+}
+
+function parseDateSafe(str) {
+  if (!str) return null;
+  try {
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? null : d;
+  } catch(e) { return null; }
+}
+
+// ─── RENDER LIST ─────────────────────────────────────────────────────────────
+function applySort() {
+  const q = document.getElementById('search').value.toLowerCase();
+  filteredEmails = allEmails.filter(e =>
+    !q || e.subject.toLowerCase().includes(q) || e.from.toLowerCase().includes(q) ||
+    (e.plainText||'').toLowerCase().includes(q) || (e.to||'').toLowerCase().includes(q)
+  );
+
+  filteredEmails.sort((a, b) => {
+    if (currentSort === 'date-desc') return (b.date||0) - (a.date||0);
+    if (currentSort === 'date-asc') return (a.date||0) - (b.date||0);
+    if (currentSort === 'from') return a.from.localeCompare(b.from);
+    if (currentSort === 'subject') return a.subject.localeCompare(b.subject);
+    return 0;
+  });
+
+  document.getElementById('stat-shown').textContent = filteredEmails.length;
+  document.getElementById('email-count').textContent = filteredEmails.length;
+}
+
+function renderList() {
+  const list = document.getElementById('email-list');
+  if (filteredEmails.length === 0) {
+    list.innerHTML = `<div class="no-emails"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>No results</div>`;
+    return;
+  }
+
+  list.innerHTML = '';
+  filteredEmails.forEach((email, i) => {
+    const item = document.createElement('div');
+    item.className = 'email-item' + (i === currentIndex ? ' active' : '');
+    item.dataset.index = i;
+
+    const preview = (email.plainText || '').replace(/\s+/g,' ').slice(0, 80);
+    const dateLabel = email.date ? formatDate(email.date) : '—';
+    const fromLabel = parseFrom(email.from).name || parseFrom(email.from).email;
+
+    item.innerHTML = `
+      <div class="email-from">${esc(fromLabel)}</div>
+      <div class="email-subject">${esc(email.subject)}</div>
+      <div class="email-meta">
+        <div class="email-preview">${esc(preview)}</div>
+        <div class="email-date">${esc(dateLabel)}</div>
+      </div>`;
+
+    item.addEventListener('click', () => selectEmail(i));
+    list.appendChild(item);
+  });
+}
+
+function selectEmail(index) {
+  currentIndex = index;
+  currentEmail = filteredEmails[index];
+
+  // Update active state
+  document.querySelectorAll('.email-item').forEach((el, i) => {
+    el.classList.toggle('active', i === index);
+  });
+
+  showDetail(currentEmail);
+}
+
+// ─── DETAIL VIEW ─────────────────────────────────────────────────────────────
+function showWelcome() {
+  document.getElementById('welcome-panel').style.display = 'flex';
+  document.getElementById('email-detail').style.display = 'none';
+}
+
+function showDetail(email) {
+  document.getElementById('welcome-panel').style.display = 'none';
+  const det = document.getElementById('email-detail');
+  det.style.display = 'flex';
+
+  document.getElementById('d-subject').textContent = email.subject;
+  document.getElementById('d-from').innerHTML = formatAddr(email.from);
+  document.getElementById('d-to').innerHTML = formatAddr(email.to);
+  document.getElementById('d-date').textContent = email.date
+    ? email.date.toLocaleString(undefined, {weekday:'short',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})
+    : email.dateStr || '—';
+
+  const ccRow = document.getElementById('d-cc-row');
+  if (email.cc) { ccRow.style.display='flex'; document.getElementById('d-cc').innerHTML = formatAddr(email.cc); }
+  else ccRow.style.display='none';
+
+  // Reset view
+  switchView('plain');
+
+  // Attachments
+  const attSec = document.getElementById('attachments-section');
+  if (email.attachments && email.attachments.length > 0) {
+    attSec.innerHTML = `<div class="attachments">
+      <div class="attachments-label">Attachments (${email.attachments.length})</div>
+      <div class="attachment-list">${email.attachments.map(a => `
+        <div class="attachment-pill">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          ${esc(a.name)}
+        </div>`).join('')}
+      </div>
+    </div>`;
+  } else {
+    attSec.innerHTML = '';
+  }
+}
+
+function switchView(view) {
+  currentView = view;
+  ['plain','html','raw'].forEach(v => {
+    document.getElementById('btn-'+v).classList.toggle('active', v === view);
+  });
+
+  const pre = document.getElementById('email-text');
+  const iframe = document.getElementById('email-iframe');
+
+  pre.style.display = 'none';
+  iframe.style.display = 'none';
+
+  if (!currentEmail) return;
+
+  if (view === 'plain') {
+    pre.style.display = 'block';
+    pre.textContent = formatPlain(currentEmail.plainText || stripHtml(currentEmail.htmlText) || '(empty)');
+  } else if (view === 'html') {
+    if (currentEmail.htmlText) {
+      iframe.style.display = 'block';
+      iframe.srcdoc = currentEmail.htmlText;
+      // auto-height
+      iframe.onload = () => {
+        try { iframe.style.height = iframe.contentDocument.body.scrollHeight + 40 + 'px'; } catch(e) {}
+      };
+    } else {
+      pre.style.display = 'block';
+      pre.textContent = '(No HTML version available)';
+    }
+  } else if (view === 'raw') {
+    pre.style.display = 'block';
+    pre.textContent = currentEmail.raw || '(empty)';
+  }
+}
+
+// ─── UTILITIES ───────────────────────────────────────────────────────────────
+function parseFrom(str) {
+  if (!str) return { name: '', email: '' };
+  const m = str.match(/^(.*?)\s*<([^>]+)>/);
+  if (m) return { name: m[1].replace(/^["']|["']$/g,'').trim(), email: m[2].trim() };
+  const em = str.match(/[^\s@]+@[^\s@]+/);
+  return { name: '', email: em ? em[0] : str.trim() };
+}
+
+function formatAddr(str) {
+  if (!str) return '<span style="color:var(--text-muted)">—</span>';
+  const { name, email } = parseFrom(str);
+  if (name) return `${esc(name)} <span class="highlight">&lt;${esc(email)}&gt;</span>`;
+  return `<span class="highlight">${esc(email || str)}</span>`;
+}
+
+function formatDate(d) {
+  const now = new Date();
+  const diff = now - d;
+  if (diff < 86400000 && now.getDate() === d.getDate()) return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  if (diff < 86400000 * 7) return d.toLocaleDateString([], {weekday:'short'});
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], {month:'short',day:'numeric'});
+  return d.toLocaleDateString([], {year:'2-digit',month:'short',day:'numeric'});
+}
+
+function formatPlain(text) {
+  return text;
+}
+
+function stripHtml(html) {
+  if (!html) return '';
+  return html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi,'')
+             .replace(/<script[^>]*>[\s\S]*?<\/script>/gi,'')
+             .replace(/<[^>]+>/g,' ')
+             .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
+             .replace(/&quot;/g,'"').replace(/&#39;/g,"'")
+             .replace(/\s{2,}/g,' ').trim();
+}
+
+function esc(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function copyEmail() {
+  if (!currentEmail) return;
+  const text = currentView === 'raw' ? currentEmail.raw :
+               currentView === 'html' ? currentEmail.htmlText :
+               currentEmail.plainText || stripHtml(currentEmail.htmlText) || '';
+  navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard'));
+}
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, duration=2000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+// ─── SORT + SEARCH ───────────────────────────────────────────────────────────
+document.querySelectorAll('.sort-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentSort = btn.dataset.sort;
+    currentIndex = -1;
+    applySort();
+    renderList();
+    showWelcome();
+  });
+});
+
+document.getElementById('search').addEventListener('input', () => {
+  currentIndex = -1;
+  applySort();
+  renderList();
+  showWelcome();
+});
+
+// ─── KEYBOARD NAV ─────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowDown' || e.key === 'j') {
+    e.preventDefault();
+    const next = Math.min(currentIndex + 1, filteredEmails.length - 1);
+    selectEmail(next);
+    scrollListToActive();
+  } else if (e.key === 'ArrowUp' || e.key === 'k') {
+    e.preventDefault();
+    const prev = Math.max(currentIndex - 1, 0);
+    selectEmail(prev);
+    scrollListToActive();
+  }
+});
+
+function scrollListToActive() {
+  const active = document.querySelector('.email-item.active');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+}
+
+// ─── RESIZE HANDLE ────────────────────────────────────────────────────────────
+const handle = document.getElementById('resize-handle');
+const sidebar = document.getElementById('sidebar');
+let resizing = false;
+
+handle.addEventListener('mousedown', e => {
+  resizing = true;
+  handle.classList.add('active');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+document.addEventListener('mousemove', e => {
+  if (!resizing) return;
+  const w = Math.max(200, Math.min(600, e.clientX));
+  sidebar.style.width = w + 'px';
+  document.documentElement.style.setProperty('--sidebar', w + 'px');
+});
+document.addEventListener('mouseup', () => {
+  if (!resizing) return;
+  resizing = false;
+  handle.classList.remove('active');
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+});
+</script>
+</body>
+</html>
